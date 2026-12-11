@@ -1,0 +1,48 @@
+services:
+  alloy:
+    image: grafana/alloy:latest
+    container_name: grafana-alloy
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    environment:
+      GRAFANA_REMOTE_WRITE_URL: "https://prometheus-YOURPLACE.grafana.net/api/prom/push"
+      GRAFANA_USER_ID: "YOURUSERID"
+      GRAFANA_API_TOKEN: "YOURAPITOKEN"
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - alloy_data:/var/lib/alloy/data
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+
+  smartctl-exporter:
+    image: prometheuscommunity/smartctl-exporter:latest
+    container_name: smartctl-exporter
+    restart: unless-stopped
+    privileged: true
+    user: root
+    network_mode: host
+    command:
+      - "--web.listen-address=127.0.0.1:9633"
+      - "--smartctl.device=/dev/sda"
+      - "--smartctl.device=/dev/sdb"
+      - "--smartctl.device=/dev/sdc"
+      - "--smartctl.device=/dev/nvme0"
+
+  docker-exporter:
+    image: ghcr.io/davidborzek/docker-exporter:latest
+    container_name: docker-exporter
+    restart: unless-stopped
+    user: root
+    network_mode: host
+    environment:
+      DOCKER_EXPORTER_HOST: "127.0.0.1"
+      DOCKER_EXPORTER_PORT: "9417"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+  alloy_data:

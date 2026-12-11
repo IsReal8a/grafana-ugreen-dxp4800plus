@@ -1,0 +1,12 @@
+services:
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: Portainer
+    ports:
+      - 8000:8000
+      - 9000:9000
+      - 9444:9443  # External port changed from 9443 to 9444
+    volumes:
+      - /volume1/docker/portainer:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: always

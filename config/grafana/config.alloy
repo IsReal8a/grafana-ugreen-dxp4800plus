@@ -1,0 +1,53 @@
+// 1. Collect UGREEN host metrics (CPU, RAM, Disk, Network)
+prometheus.exporter.unix "ugreen_host" {
+  filesystem {
+    fs_types_exclude     = "^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|tmpfs)$"
+    mount_points_exclude = "^/(dev|proc|sys|var/lib/docker/.+|run/.+)($|/)"
+  }
+  netdev {
+    device_exclude = "^(veth.*|br-.*|docker.*|lo)$"
+  }
+}
+
+prometheus.scrape "unix" {
+  targets         = prometheus.exporter.unix.ugreen_host.targets
+  forward_to      = [prometheus.relabel.filter_essentials.receiver]
+  scrape_interval = "120s"
+}
+
+// 2. Scrape SMART drive health from smartctl-exporter
+prometheus.scrape "smartctl" {
+  targets         = [{"__address__" = "127.0.0.1:9633"}]
+  forward_to      = [prometheus.relabel.filter_essentials.receiver]
+  scrape_interval = "600s"
+}
+
+// 3. Scrape Docker container stats from davidborzek/docker-exporter
+prometheus.scrape "docker" {
+  targets         = [{"__address__" = "127.0.0.1:9417"}]
+  forward_to      = [prometheus.relabel.filter_essentials.receiver]
+  scrape_interval = "120s"
+}
+
+// 4. Keep ONLY essential metrics before sending to Grafana Cloud
+prometheus.relabel "filter_essentials" {
+  forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "^(up|node_uname_info|node_boot_time_seconds|node_load1|node_load5|node_load15|node_cpu_seconds_total|node_memory_MemTotal_bytes|node_memory_MemAvailable_bytes|node_memory_Buffers_bytes|node_memory_Cached_bytes|node_memory_SwapTotal_bytes|node_memory_SwapFree_bytes|node_filesystem_size_bytes|node_filesystem_avail_bytes|node_filesystem_free_bytes|node_disk_read_bytes_total|node_disk_written_bytes_total|node_disk_io_time_seconds_total|node_network_receive_bytes_total|node_network_transmit_bytes_total|node_network_receive_errs_total|node_network_transmit_errs_total|node_hwmon_temp_celsius|smartctl_.*|docker_container_cpu_usage_seconds_total|docker_container_memory_usage_bytes|docker_container_memory_limit_bytes|docker_container_network_receive_bytes_total|docker_container_network_transmit_bytes_total|docker_container_fs_reads_bytes_total|docker_container_fs_writes_bytes_total|docker_container_state|docker_container_restarts_total|docker_container_uptime_seconds)$"
+    action        = "keep"
+  }
+}
+
+// 5. Push filtered metrics to Grafana Cloud
+prometheus.remote_write "grafana_cloud" {
+  endpoint {
+    url = sys.env("GRAFANA_REMOTE_WRITE_URL")
+
+    basic_auth {
+      username = sys.env("GRAFANA_USER_ID")
+      password = sys.env("GRAFANA_API_TOKEN")
+    }
+  }
+}
